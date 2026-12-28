@@ -60,13 +60,20 @@ code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber
 #alarm button{background:var(--amber-ink);color:var(--ink);border:0;font-size:20px;padding:14px 28px}
 #alarm :focus-visible{outline-color:var(--amber-ink)}
 #saved{color:var(--ok);font-size:14px}
+.locked .edit,.locked th:nth-child(n+3),.locked td:nth-child(n+3){display:none}
+.locked th:nth-child(2),.locked td:nth-child(2){text-align:right}
+.locked td.n{font-size:26px}.locked td.t{font-size:36px;line-height:1.2}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(420px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(6,12,20,.75)}
+dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
+#lockerr{color:var(--bad);min-height:1.5em;margin:0 0 12px}
 @media(max-width:620px){main{padding:18px 14px 40px}.msg{grid-template-columns:1fr}td{padding:11px 6px}th{padding:6px}td.t{font-size:22px}td.n{font-size:17px}}
 </style>
 </head>
-<body>
+<body class="locked">
 <main>
 <header><div><div id="place"></div><div id="date"></div></div>
-<div class="row"><button id="test" class="primary">Coba alarm</button><button id="toset">Pengaturan</button></div></header>
+<div class="row"><button id="test" class="primary edit">Coba alarm</button><button id="toset">Pengaturan</button><button id="relock" class="edit">Kunci</button></div></header>
 <div class="now"><div id="clock" role="timer" aria-live="off"></div>
 <div class="next"><span>Alarm berikutnya</span><b id="nextname"></b><div id="count"></div></div></div>
 <div id="sky" aria-hidden="true"></div>
@@ -74,7 +81,7 @@ code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber
 <table><thead><tr><th>Shalat</th><th>Waktu</th><th>Alarm</th><th>Aktif</th></tr></thead><tbody id="rows"></tbody></table>
 <p id="extra"></p>
 
-<section class="set" id="settings"><h2>Pengaturan <span id="saved" role="status"></span></h2>
+<section class="set edit" id="settings"><h2>Pengaturan <span id="saved" role="status"></span></h2>
 <div class="grid">
 <label class="f"><span>Kota</span><select id="city"></select></label>
 <label class="f"><span>Alarm berapa menit sebelumnya</span><input id="lead" type="number" min="0" max="60"></label>
@@ -99,8 +106,19 @@ code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber
 <h3>Koreksi waktu</h3>
 <p class="hint">Isi kalau jadwal masjid setempat berbeda beberapa menit. Contoh: 1 untuk mundur satu menit, -1 untuk maju satu menit.</p>
 <div class="grid" id="adj"></div>
+
+<h3>Password</h3>
+<p class="hint">Pengaturan terkunci sendiri setelah 5 menit tidak dipakai dan setiap kali halaman dimuat ulang.</p>
+<button id="newpass">Ganti password</button>
 </section>
 </main>
+<dialog id="lock" aria-labelledby="locktitle"><form id="lockform">
+<h2 id="locktitle"></h2><p class="hint" id="lockhint"></p>
+<label class="f"><span>Password</span><input id="pass1" type="password" maxlength="100" required></label>
+<label class="f" id="again"><span>Ulangi password</span><input id="pass2" type="password" maxlength="100" autocomplete="new-password"></label>
+<p id="lockerr" role="alert"></p>
+<div class="row"><button class="primary" id="lockok"></button><button type="button" id="lockno">Batal</button></div>
+</form></dialog>
 <div id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="atext"><div class="k" id="akind"></div><p id="atext"></p><button id="stop">Matikan</button></div>
 <script>
 /* Perhitungan jadwal shalat, kriteria Kemenag RI. Hasil berupa waktu UTC (ms). */
@@ -304,6 +322,7 @@ async function ring(e, now) {
   const mine = ++run, mk = e.mk, left = Math.max(0, Math.ceil((e.time - now) / MIN));
   const text = fill(S.msg[mk].trim() || baseMsg(mk), { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name });
   hush();
+  if ($('lock').open) $('lock').close(); // dialog menutupi layar alarm
   $('akind').textContent = e.name + ' ' + hm(e.time); $('atext').textContent = text;
   $('alarm').classList.add('on'); $('stop').focus();
   await chime();
@@ -366,7 +385,7 @@ function draw(now, list) {
 }
 function warnings() {
   const w = [];
-  if (!S.city) w.push(['Kota belum dipilih. Jadwal yang tampil sementara untuk Jakarta.', 'Pilih kota', () => { $('settings').scrollIntoView(); $('city').focus(); }]);
+  if (!S.city) w.push(['Kota belum dipilih. Jadwal yang tampil sementara untuk Jakarta.', 'Pilih kota', () => openSettings('city')]);
   if (!ctx || ctx.state !== 'running') w.push(['Suara belum aktif. Klik sekali supaya alarm bisa berbunyi.', 'Aktifkan suara', () => { audio(); }, 'sound']);
   if (voicesReady && ttsAsked && !tts && !indo().length) w.push(['Browser ini tidak punya suara bahasa Indonesia. Buka lewat Microsoft Edge, atau rekam suara sendiri di Pengaturan.']);
   $('warn').replaceChildren(...w.map(([text, btn, fn, cls]) => {
@@ -445,7 +464,57 @@ KEYS.forEach(k => {
   const l = document.createElement('label'); l.className = 'f'; const sp = document.createElement('span'); sp.textContent = NAMES[k] + ' (menit)';
   const i = document.createElement('input'); i.type = 'number'; i.min = -30; i.max = 30; number(i, () => S.adjust[k], v => S.adjust[k] = Math.round(v)); l.append(sp, i); $('adj').append(l);
 });
-$('toset').onclick = () => $('settings').scrollIntoView({ behavior: 'smooth' });
+
+/* ---------- Kunci pengaturan ---------- */
+// Yang disimpan hanya hash password, di browser ini saja. Ini mencegah orang iseng mengubah
+// pengaturan, bukan pengaman terhadap orang yang menguasai laptop atau alat pengembang browser.
+const LOCK_KEY = 'alarm-shalat-kunci', IDLE = 5 * MIN;
+const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+async function hash(pass, salt) {
+  const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 200000 }, key, 256));
+}
+const locked = () => document.body.classList.contains('locked');
+let lastUse = 0, target = '', creating = false;
+function openSettings(focus = '') {
+  target = focus;
+  if (locked()) askPass(!load(LOCK_KEY, null)); else reveal();
+}
+function reveal() {
+  document.body.classList.remove('locked'); lastUse = Date.now();
+  $('settings').scrollIntoView(); if (target) $(target).focus();
+}
+function relock() { document.body.classList.add('locked'); if (rec) rec.stop(); scrollTo(0, 0); }
+function askPass(create) {
+  creating = create; $('lockform').reset(); $('lockerr').textContent = '';
+  $('locktitle').textContent = create ? 'Buat password' : 'Buka Pengaturan';
+  $('lockhint').textContent = create ? 'Password ini dipakai untuk membuka Pengaturan di browser ini. Catat, karena tidak bisa dilihat lagi.' : 'Masukkan password untuk mengubah pengaturan.';
+  $('lockok').textContent = create ? 'Simpan password' : 'Buka';
+  $('again').hidden = !create; $('pass2').required = create; $('pass1').autocomplete = create ? 'new-password' : 'current-password';
+  $('lock').showModal(); $('pass1').focus();
+}
+$('lockform').onsubmit = async ev => {
+  ev.preventDefault();
+  const p = $('pass1').value, fail = t => { $('lockerr').textContent = t; $('pass1').select(); };
+  if (creating) {
+    if (p.length < 4) return fail('Password minimal 4 karakter.');
+    if (p !== $('pass2').value) return fail('Kedua password tidak sama.');
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    if (!store(LOCK_KEY, { salt, hash: await hash(p, salt) })) return fail('Password tidak bisa disimpan di browser ini.');
+  } else {
+    const k = load(LOCK_KEY, null);
+    if (!k || await hash(p, k.salt) !== k.hash) return fail('Password salah. Coba lagi.');
+  }
+  $('lockform').reset();
+  if ($('lock').open) { $('lock').close(); reveal(); }
+};
+$('lockno').onclick = () => $('lock').close();
+$('toset').onclick = () => openSettings();
+$('relock').onclick = relock;
+$('newpass').onclick = () => { target = ''; askPass(true); };
+for (const t of ['pointerdown', 'keydown', 'input']) addEventListener(t, () => lastUse = Date.now());
+setInterval(() => { if (!locked() && !rec && Date.now() - lastUse > IDLE) { $('lock').close(); relock(); } }, 5000);
+
 $('test').onclick = () => { const now = Date.now(), e = events(now).find(x => x.at > now && !x.entry) || { mk: 'dzuhur', name: 'Dzuhur', time: S.lead * MIN, at: 0 }; ring({ ...e, time: now + e.time - e.at }, now); };
 
 /* ---------- Tetap menyala ---------- */
