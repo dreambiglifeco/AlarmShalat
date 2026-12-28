@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alarm Shalat</title>
+<meta name="claude:search" content="Alarm jadwal shalat harian untuk kota di Indonesia. Beberapa menit sebelum tiap waktu shalat, halaman membunyikan nada dan membacakan kalimat yang bisa diubah. Tampilan gelap dengan jam besar, hitung mundur, dan pita langit. Prayer time alarm clock, jam shalat, adzan reminder.">
+<style>
+:root{color-scheme:dark;--bg:#101c2c;--panel:#18283c;--line:#2c405a;--ink:#f3efe6;--mute:#a3b3c6;--amber:#ffb454;--amber-ink:#2b1800;--bad:#ff9c8a;--ok:#8fd6b4;
+--num:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;--txt:"Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--txt);min-height:100vh}
+main{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 15px;min-height:44px}
+button:hover{border-color:var(--mute)}
+button.primary{background:var(--amber);border-color:var(--amber);color:var(--amber-ink);font-weight:600}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+#place{font-size:18px;font-weight:600}#date{color:var(--mute)}
+.now{display:flex;justify-content:space-between;align-items:flex-end;gap:24px 48px;flex-wrap:wrap;margin:30px 0 24px}
+#clock{font:600 clamp(72px,14vw,168px)/.9 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#clock small{font-size:.38em;color:var(--mute);font-weight:400;margin-left:.15em}
+.next{min-width:250px}.next b{display:block;font:600 34px/1.2 var(--num)}
+#count{font:600 24px var(--num);color:var(--amber);font-variant-numeric:tabular-nums}
+.next span{color:var(--mute)}
+#sky{position:relative;height:46px;border-radius:8px;margin-bottom:26px}
+#sky i{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,.75)}
+#sky #nowmark{width:4px;top:-8px;bottom:-8px;background:var(--amber);border-radius:2px;box-shadow:0 0 0 2px var(--bg)}
+#warn{margin:0 0 20px;padding:0;list-style:none}
+#warn li{border:1px solid var(--bad);border-radius:8px;padding:12px 16px;margin-bottom:8px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#warn li.sound{background:var(--amber);color:var(--amber-ink);border-color:var(--amber);font-size:20px;font-weight:600}#warn li.sound button{background:var(--amber-ink);color:var(--ink);border:0;font-size:18px;padding:12px 24px}
+table{width:100%;border-collapse:collapse}
+th{font-weight:400;color:var(--mute);text-align:left;font-size:14px;padding:6px 14px}
+td{padding:13px 14px;border-top:1px solid var(--line);vertical-align:middle}
+td.t{font:600 26px var(--num);font-variant-numeric:tabular-nums}
+td.n{font-size:19px;font-weight:600}
+tr.next-row td{background:var(--panel)}tr.next-row td.t{color:var(--amber)}
+tr.past td{color:var(--mute)}
+.state{font-size:14px;color:var(--mute)}
+#extra{color:var(--mute);margin:14px}
+label.sw{display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:32px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--amber)}
+section.set{margin-top:44px;border-top:1px solid var(--line);padding-top:26px}
+h2{font-size:22px;margin:0 0 16px}h3{font-size:17px;margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.f>span{display:block;font-size:14px;color:var(--mute);margin-bottom:5px}
+.f input:not([type=range]),.f select,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}
+.f input[type=range]{width:100%;accent-color:var(--amber);min-height:42px}
+textarea{resize:vertical;min-height:82px}
+.msg{display:grid;grid-template-columns:110px 1fr;gap:8px 16px;padding:16px 0;border-top:1px solid var(--line)}
+.msg strong{padding-top:9px;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--mute);font-size:14px;margin:6px 0 14px;max-width:75ch}
+code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber)}
+#alarm{position:fixed;inset:0;background:var(--amber);color:var(--amber-ink);display:none;flex-direction:column;justify-content:center;align-items:flex-start;padding:6vw;gap:24px;z-index:9;overflow:auto}
+#alarm.on{display:flex}
+#alarm .k{font:600 clamp(24px,3.5vw,44px) var(--num)}
+#alarm p{font:600 clamp(34px,6vw,88px)/1.1 var(--num);margin:0;max-width:18ch;overflow-wrap:anywhere;text-wrap:balance}
+#alarm button{background:var(--amber-ink);color:var(--ink);border:0;font-size:20px;padding:14px 28px}
+#alarm :focus-visible{outline-color:var(--amber-ink)}
+#saved{color:var(--ok);font-size:14px}
+@media(max-width:620px){main{padding:18px 14px 40px}.msg{grid-template-columns:1fr}td{padding:11px 6px}th{padding:6px}td.t{font-size:22px}td.n{font-size:17px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div id="place"></div><div id="date"></div></div>
+<div class="row"><button id="test" class="primary">Coba alarm</button><button id="toset">Pengaturan</button></div></header>
+<div class="now"><div id="clock" role="timer" aria-live="off"></div>
+<div class="next"><span>Alarm berikutnya</span><b id="nextname"></b><div id="count"></div></div></div>
+<div id="sky" aria-hidden="true"></div>
+<ul id="warn"></ul>
+<table><thead><tr><th>Shalat</th><th>Waktu</th><th>Alarm</th><th>Aktif</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="extra"></p>
+
+<section class="set" id="settings"><h2>Pengaturan <span id="saved" role="status"></span></h2>
+<div class="grid">
+<label class="f"><span>Kota</span><select id="city"></select></label>
+<label class="f"><span>Alarm berapa menit sebelumnya</span><input id="lead" type="number" min="0" max="60"></label>
+<label class="f"><span>Pesan dibacakan berapa kali</span><input id="repeat" type="number" min="1" max="10"></label>
+<label class="f"><span>Volume</span><input id="volume" type="range" min="0" max="1" step="0.05"></label>
+<label class="f"><span>Suara pembaca</span><select id="voice"></select></label>
+<label class="f"><span>Kecepatan bicara</span><input id="rate" type="range" min="0.6" max="1.4" step="0.05"></label>
+</div>
+<div class="grid" id="manual" style="margin-top:18px">
+<label class="f"><span>Nama tempat</span><input id="mname" maxlength="60"></label>
+<label class="f"><span>Lintang (selatan pakai minus)</span><input id="mlat" type="number" step="any" min="-65" max="65"></label>
+<label class="f"><span>Bujur</span><input id="mlng" type="number" step="any" min="-180" max="180"></label>
+<label class="f"><span>Selisih jam dari UTC (WIB 7, WITA 8, WIT 9)</span><input id="mtz" type="number" step="0.25" min="-12" max="14"></label>
+</div>
+<p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="atTime"> Bunyikan juga saat waktu shalat tiba</label></p>
+
+<h3>Kalimat alarm</h3>
+<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
+<div id="msgs"></div>
+
+<h3>Koreksi waktu</h3>
+<p class="hint">Isi kalau jadwal masjid setempat berbeda beberapa menit. Contoh: 1 untuk mundur satu menit, -1 untuk maju satu menit.</p>
+<div class="grid" id="adj"></div>
+</section>
+</main>
+<div id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="atext"><div class="k" id="akind"></div><p id="atext"></p><button id="stop">Matikan</button></div>
+<script>
+/* Perhitungan jadwal shalat, kriteria Kemenag RI. Hasil berupa waktu UTC (ms). */
+const Shalat = (() => {
+  const R = Math.PI / 180, sin = d => Math.sin(d * R), cos = d => Math.cos(d * R), tan = d => Math.tan(d * R);
+  const acos = x => Math.acos(x) / R, mod = (a, n) => ((a % n) + n) % n;
+
+  function sun(ms) { // deklinasi (derajat) dan perata waktu (menit)
+    const d = ms / 864e5 + 2440587.5 - 2451545;
+    const g = 357.529 + 0.98560028 * d, q = 280.459 + 0.98564736 * d;
+    const L = q + 1.915 * sin(g) + 0.020 * sin(2 * g), e = 23.439 - 0.00000036 * d;
+    const ra = Math.atan2(cos(e) * sin(L), cos(L)) / R;
+    return { dec: Math.asin(sin(e) * sin(L)) / R, eqt: (mod(q - ra + 180, 360) - 180) * 4 };
+  }
+
+  // y, m (1-12), d = tanggal setempat; tz = selisih jam dari UTC
+  function times(y, m, d, lat, lng, tz, adjust = {}) {
+    const midnight = Date.UTC(y, m - 1, d) - tz * 36e5;
+    const noon = s => midnight + (12 + tz - lng / 15) * 36e5 - s.eqt * 6e4;
+    const solve = (guess, alt, dir) => {
+      let t = midnight + guess * 36e5;
+      for (let i = 0; i < 4; i++) {
+        const s = sun(t), h = typeof alt === 'function' ? alt(s) : alt;
+        const c = (sin(h) - sin(lat) * sin(s.dec)) / (cos(lat) * cos(s.dec));
+        if (Math.abs(c) > 1) return NaN;
+        t = noon(s) + dir * acos(c) / 15 * 36e5;
+      }
+      return t;
+    };
+    const raw = {
+      subuh: solve(5, -20, -1),
+      terbit: solve(6, -1, -1),
+      dzuhur: noon(sun(midnight + 432e5)),
+      ashar: solve(15, s => Math.atan(1 / (1 + tan(Math.abs(lat - s.dec)))) / R, 1),
+      maghrib: solve(18, -1, 1),
+      isya: solve(19, -18, 1)
+    };
+    const out = {};
+    for (const k in raw) {
+      const t = k === 'terbit' ? Math.floor(raw[k] / 6e4) - 2 : Math.ceil(raw[k] / 6e4) + (k === 'dzuhur' ? 3 : 2);
+      out[k] = (t + (Number(adjust[k]) || 0)) * 6e4;
+    }
+    out.imsak = out.subuh - 6e5;
+    return out;
+  }
+  return { times };
+})();
+const CITIES = `Ambon,-3.6954,128.1814,9|Balikpapan,-1.2379,116.8529,8|Banda Aceh,5.5483,95.3238,7|Bandar Lampung,-5.3971,105.2668,7|Bandung,-6.9175,107.6191,7|Banjarmasin,-3.3186,114.5944,8|Batam,1.1301,104.0529,7|Bekasi,-6.2383,106.9756,7|Bengkulu,-3.7928,102.2608,7|Bogor,-6.5971,106.806,7|Cirebon,-6.732,108.5523,7|Denpasar,-8.6705,115.2126,8|Depok,-6.4025,106.7942,7|Gorontalo,0.5435,123.0568,8|Jakarta,-6.1751,106.8272,7|Jambi,-1.6101,103.6131,7|Jayapura,-2.5916,140.669,9|Jember,-8.1845,113.6681,7|Karawang,-6.3227,107.3376,7|Kediri,-7.848,112.0178,7|Kendari,-3.9985,122.5129,8|Kupang,-10.1772,123.607,8|Magelang,-7.4797,110.2177,7|Makassar,-5.1477,119.4327,8|Malang,-7.9666,112.6326,7|Mamuju,-2.6748,118.8885,8|Manado,1.4748,124.8421,8|Manokwari,-0.8615,134.062,9|Mataram,-8.5833,116.1167,8|Medan,3.5952,98.6722,7|Merauke,-8.4991,140.4049,9|Padang,-0.9471,100.4172,7|Palangka Raya,-2.2161,113.914,7|Palembang,-2.9761,104.7754,7|Palu,-0.8917,119.8707,8|Pangkalpinang,-2.1316,106.1169,7|Pekalongan,-6.8886,109.6753,7|Pekanbaru,0.5071,101.4478,7|Pontianak,-0.0263,109.3425,7|Purwokerto,-7.4245,109.2302,7|Samarinda,-0.5022,117.1536,8|Semarang,-6.9667,110.4167,7|Serang,-6.1104,106.164,7|Sidoarjo,-7.4478,112.7183,7|Sorong,-0.8762,131.2558,9|Sukabumi,-6.9277,106.93,7|Surabaya,-7.2575,112.7521,7|Surakarta (Solo),-7.5755,110.8243,7|Tangerang,-6.1783,106.6319,7|Tanjungpinang,0.9186,104.4665,7|Tarakan,3.3274,117.5785,8|Tasikmalaya,-7.3274,108.2207,7|Tegal,-6.8694,109.1402,7|Ternate,0.7907,127.3842,9|Yogyakarta,-7.7956,110.3695,7`
+  .split('|').map(s => { const [name, lat, lng, tz] = s.split(','); return { name, lat: +lat, lng: +lng, tz: +tz }; });
+const KEYS = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya'];
+const NAMES = { subuh: 'Subuh', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya' };
+const DAY = 864e5, MIN = 6e4, $ = id => document.getElementById(id);
+const DEFAULT_MSG = 'Perhatian. {menit} menit lagi masuk waktu shalat {shalat}. Silakan istirahat dan bersiap untuk shalat.';
+const AT_MSG = 'Waktu shalat {shalat} telah tiba.';
+
+/* ---------- Pengaturan tersimpan ---------- */
+const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, repeat: 2, volume: 1, rate: .95, voice: '', atTime: false,
+  on: {}, msg: {}, adjust: {} };
+KEYS.forEach(k => { defaults.on[k] = true; defaults.msg[k] = DEFAULT_MSG; defaults.adjust[k] = 0; });
+function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } }
+const S = Object.assign(structuredClone(defaults), load('alarm-shalat', {}));
+for (const g of ['manual', 'on', 'msg', 'adjust']) S[g] = Object.assign({}, defaults[g], S[g]);
+let savedTimer;
+function save() {
+  $('saved').textContent = store('alarm-shalat', S) ? 'Tersimpan' : 'Gagal menyimpan';
+  clearTimeout(savedTimer); savedTimer = setTimeout(() => $('saved').textContent = '', 2000);
+}
+const place = () => S.city === 'manual' ? S.manual : CITIES.find(c => c.name === S.city) || CITIES.find(c => c.name === 'Jakarta');
+
+/* ---------- Jadwal ---------- */
+const pad = n => String(n).padStart(2, '0');
+const local = ms => new Date(ms + place().tz * 36e5); // dibaca dengan getUTC*
+const hm = ms => { const d = local(ms); return pad(d.getUTCHours()) + '.' + pad(d.getUTCMinutes()); };
+let cache = {};
+function schedule(ms) {
+  const p = place(), d = local(ms), id = d.toISOString().slice(0, 10);
+  if (!cache[id]) {
+    if (Object.keys(cache).length > 5) cache = {};
+    cache[id] = Shalat.times(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), p.lat, p.lng, p.tz, S.adjust);
+  }
+  return { id, friday: d.getUTCDay() === 5, t: cache[id] };
+}
+const label = (k, friday) => k === 'dzuhur' && friday ? 'Jumat' : NAMES[k];
+function events(now) {
+  const list = [];
+  for (const base of [now, now + DAY]) {
+    const s = schedule(base);
+    for (const k of KEYS) {
+      if (!S.on[k] || !Number.isFinite(s.t[k])) continue;
+      const e = { k, name: label(k, s.friday), time: s.t[k] };
+      if (S.lead > 0) list.push({ ...e, id: k + 'pre' + (s.t[k] - S.lead * MIN), at: s.t[k] - S.lead * MIN, end: s.t[k] });
+      if (S.atTime || S.lead === 0) list.push({ ...e, id: k + 'at' + s.t[k], at: s.t[k], end: s.t[k] + 2 * MIN, entry: true });
+    }
+  }
+  return list.sort((a, b) => a.at - b.at);
+}
+
+/* ---------- Suara ---------- */
+let ctx, gain;
+function audio() {
+  if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain(); gain.connect(ctx.destination); ctx.onstatechange = warnings; }
+  gain.gain.value = S.volume;
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function chime() {
+  const c = audio(), t0 = c.currentTime + .05;
+  [523.25, 659.25, 783.99, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    [[1, .5], [2, .16], [3, .06]].forEach(([mul, amp]) => {
+      const o = c.createOscillator(), g = c.createGain(), t = t0 + i * .42;
+      o.frequency.value = f * mul; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + .015);
+      g.gain.exponentialRampToValueAtTime(.0005, t + 1.5); o.connect(g).connect(gain); o.start(t); o.stop(t + 1.6);
+    });
+  });
+  await wait(3600);
+}
+const synth = window.speechSynthesis;
+const indo = () => (synth ? synth.getVoices() : []).filter(v => /^(id|in)([-_]|$)/i.test(v.lang));
+function voiceChoices() {
+  const v = indo(), natural = v.filter(x => /natural|online/i.test(x.name));
+  const ordered = [...natural, ...v.filter(x => !natural.includes(x))], pick = v.find(x => x.name === S.voice);
+  return pick ? [pick, ...ordered.filter(x => x !== pick)] : ordered;
+}
+let tts = null, ttsAsked = false; // suara Claude, cadangan bila browser tidak punya suara Indonesia
+Promise.resolve(window.claude?.use?.('tts')).catch(() => null).then(t => { tts = t || null; ttsAsked = true; voices(); });
+async function sayClaude(text, own) {
+  if (!tts) return false;
+  const opt = { rate: Math.min(1.5, Math.max(.7, S.rate)) };
+  if (own) opt.language = 'id'; // kalimat bawaan pasti bahasa Indonesia
+  let timer;
+  try { return await Promise.race([tts.speak(text, opt).then(() => true), new Promise(r => timer = setTimeout(() => { tts.stop(); r(false); }, 60000))]); }
+  catch { return false; } finally { clearTimeout(timer); }
+}
+let current; // referensi disimpan supaya ucapan tidak dibuang browser di tengah jalan
+function say(text, voice) { // true bila selesai dibacakan
+  return new Promise(res => {
+    if (!synth) return res(false);
+    synth.cancel();
+    const u = current = new SpeechSynthesisUtterance(text);
+    u.lang = 'id-ID'; if (voice) u.voice = voice; u.rate = S.rate; u.volume = S.volume;
+    let started = false, done = false;
+    const end = ok => { if (!done) { done = true; clearTimeout(a); clearTimeout(b); res(ok); } };
+    const a = setTimeout(() => { if (!started) { synth.cancel(); end(false); } }, 7000);
+    const b = setTimeout(() => { synth.cancel(); end(started); }, 60000);
+    u.onstart = () => started = true; u.onend = () => end(started); u.onerror = () => end(false);
+    synth.speak(u);
+  });
+}
+async function speak(text, own, active) {
+  if (S.voice === 'claude' && await sayClaude(text, own)) return true;
+  const vs = voiceChoices();
+  // Suara online bisa gagal, jadi coba juga suara yang terpasang di laptop.
+  const local = vs.find(v => v.localService), tries = [vs[0], local !== vs[0] && local].filter(Boolean);
+  for (const v of tries) { if (!active()) return true; if (await say(text, v)) return true; }
+  if (!active()) return true;
+  if (S.voice !== 'claude' && await sayClaude(text, own)) return true;
+  return tries.length || !active() ? !active() : say(text, null);
+}
+let player;
+function playClip(blob) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(blob); player = new Audio(url); player.volume = S.volume;
+    const end = ok => { URL.revokeObjectURL(url); res(ok); };
+    player.onended = () => end(true); player.onerror = () => end(false); player.onpause = () => { if (!player.ended) end(true); };
+    player.play().catch(() => end(false));
+  });
+}
+
+/* ---------- Rekaman (IndexedDB) ---------- */
+const clips = {};
+const db = new Promise((res, rej) => {
+  const r = indexedDB.open('alarm-shalat', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('clips'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function clipDb(mode, fn) {
+  const tx = (await db).transaction('clips', mode), q = fn(tx.objectStore('clips'));
+  return new Promise((res, rej) => { tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error); });
+}
+async function setClip(k, clip) {
+  try {
+    await clipDb('readwrite', s => clip ? s.put(clip, k) : s.delete(k));
+    if (clip) clips[k] = clip; else delete clips[k];
+    clipStatus(k);
+  } catch { clipStatus(k, 'Suara tidak bisa disimpan. Coba file yang lebih kecil.'); }
+}
+
+/* ---------- Alarm ---------- */
+let run = 0;
+const fill = (tpl, v) => tpl.replace(/\{(shalat|menit|jam|kota)\}/gi, (_, k) => v[k.toLowerCase()]);
+async function ring(e, now) {
+  const mine = ++run, left = Math.max(0, Math.ceil((e.time - now) / MIN));
+  const text = fill(e.entry ? AT_MSG : S.msg[e.k].trim() || DEFAULT_MSG, { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name });
+  hush();
+  $('akind').textContent = e.name + ' ' + hm(e.time); $('atext').textContent = text;
+  $('alarm').classList.add('on'); $('stop').focus();
+  await chime();
+  for (let i = 0; i < S.repeat && mine === run; i++) {
+    const clip = !e.entry && clips[e.k];
+    const ok = clip && await playClip(clip.blob) || mine === run && await speak(text, e.entry || S.msg[e.k] === DEFAULT_MSG, () => mine === run);
+    if (mine !== run) return;
+    if (!ok) await chime(); // pesan gagal dibacakan: tetap berbunyi
+    await wait(900);
+  }
+  if (mine === run) { await wait(20000); if (mine === run) stop(); }
+}
+function hush() { if (synth) synth.cancel(); if (player) player.pause(); if (tts) try { tts.stop(); } catch {} }
+function stop() { run++; hush(); if (gain) gain.gain.value = 0; $('alarm').classList.remove('on'); }
+$('stop').onclick = stop;
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('alarm').classList.contains('on')) stop(); });
+
+let fired = load('alarm-shalat-fired', []), lastSec = 0;
+function tick() {
+  const now = Date.now(), sec = Math.floor(now / 1000);
+  if (sec === lastSec) return;
+  lastSec = sec;
+  const list = events(now);
+  // Bila laptop baru bangun dari tidur, alarm yang terlewat tetap bunyi selama waktunya belum lewat.
+  const due = list.filter(e => now >= e.at && now < e.end && !fired.includes(e.id)).pop();
+  if (due) { fired = [...fired, due.id].slice(-30); store('alarm-shalat-fired', fired); ring(due, now); }
+  draw(now, list);
+}
+
+/* ---------- Tampilan ---------- */
+let drawn = '';
+function draw(now, list) {
+  const d = local(now), s = schedule(now), next = list.find(e => e.at > now);
+  $('clock').innerHTML = `${pad(d.getUTCHours())}.${pad(d.getUTCMinutes())}<small>${pad(d.getUTCSeconds())}</small>`;
+  if (next) {
+    const r = Math.ceil((next.at - now) / 1000), h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60);
+    $('nextname').textContent = `${next.name}, ${hm(next.at)}`;
+    $('count').textContent = (h ? h + ' jam ' : '') + (h || m ? m + ' menit ' : '') + (h ? '' : r % 60 + ' detik') + ' lagi';
+  } else { $('nextname').textContent = 'Tidak ada'; $('count').textContent = 'Semua alarm dimatikan'; }
+  const x = ms => { const l = local(ms); return (l.getUTCHours() * 60 + l.getUTCMinutes()) / 14.4; };
+  const key = [s.id, next?.id, Math.floor(now / MIN), JSON.stringify(S)].join();
+  if (key === drawn) return;
+  drawn = key;
+  $('place').textContent = place().name;
+  $('date').textContent = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: 'UTC' }).format(d);
+  $('extra').textContent = Number.isFinite(s.t.terbit) ? `Imsak ${hm(s.t.imsak)}. Matahari terbit ${hm(s.t.terbit)}.` : 'Jadwal tidak bisa dihitung untuk lokasi ini.';
+  $('rows').replaceChildren(...KEYS.map(k => {
+    const tr = document.createElement('tr'), t = s.t[k], ok = Number.isFinite(t);
+    if (next && next.time === t) tr.className = 'next-row'; else if (t < now) tr.className = 'past';
+    const cell = (c, v) => { const td = document.createElement('td'); td.className = c; td.append(v); tr.append(td); };
+    cell('n', label(k, s.friday)); cell('t', ok ? hm(t) : '-'); cell('state', S.on[k] && ok ? 'Bunyi ' + hm(t - S.lead * MIN) : 'Mati');
+    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = S.on[k]; c.setAttribute('aria-label', 'Alarm ' + NAMES[k]);
+    c.onchange = () => { S.on[k] = c.checked; save(); refresh(); };
+    const l = document.createElement('label'); l.className = 'sw'; l.append(c); cell('', l); return tr;
+  }));
+  const a = x(s.t.subuh), b = x(s.t.terbit), c = x(s.t.maghrib), e = x(s.t.isya);
+  $('sky').style.background = `linear-gradient(90deg,#1c2c4c 0,#1c2c4c ${a}%,#c9788a ${b - 1}%,#7fb2d6 ${b + 4}%,#8fc1de ${(b + c) / 2}%,#7fb2d6 ${c - 5}%,#d9785a ${c}%,#1c2c4c ${e}%)`;
+  $('sky').replaceChildren(...KEYS.map(k => { const i = document.createElement('i'); i.style.left = x(s.t[k]) + '%'; return i; }),
+    Object.assign(document.createElement('i'), { id: 'nowmark', style: `left:${x(now)}%` }));
+}
+function warnings() {
+  const w = [];
+  if (!S.city) w.push(['Kota belum dipilih. Jadwal yang tampil sementara untuk Jakarta.', 'Pilih kota', () => { $('settings').scrollIntoView(); $('city').focus(); }]);
+  if (!ctx || ctx.state !== 'running') w.push(['Suara belum aktif. Klik sekali supaya alarm bisa berbunyi.', 'Aktifkan suara', () => { audio(); }, 'sound']);
+  if (voicesReady && ttsAsked && !tts && !indo().length) w.push(['Browser ini tidak punya suara bahasa Indonesia. Buka lewat Microsoft Edge, atau rekam suara sendiri di Pengaturan.']);
+  $('warn').replaceChildren(...w.map(([text, btn, fn, cls]) => {
+    const li = document.createElement('li'); li.append(text); if (cls) li.className = cls;
+    if (btn) { const b = document.createElement('button'); b.textContent = btn; b.onclick = fn; li.append(b); }
+    return li;
+  }));
+}
+function refresh() { cache = {}; drawn = ''; lastSec = 0; warnings(); tick(); }
+
+/* ---------- Formulir ---------- */
+$('city').append(new Option('Pilih kota', ''), ...CITIES.map(c => new Option(c.name, c.name)), new Option('Lokasi lain (isi koordinat)', 'manual'));
+$('city').value = S.city;
+const showManual = () => $('manual').hidden = S.city !== 'manual', styleFix = document.createElement('style');
+styleFix.textContent = '[hidden]{display:none!important}'; document.head.append(styleFix); showManual();
+// Alarm yang jamnya sudah lewat menurut jadwal baru tidak langsung dibunyikan.
+function changed() { cache = {}; const n = Date.now(); events(n).forEach(e => { if (e.at <= n && !fired.includes(e.id)) fired.push(e.id); }); store('alarm-shalat-fired', fired); save(); refresh(); }
+$('city').onchange = e => { S.city = e.target.value; showManual(); changed(); };
+function number(el, get, set) {
+  el.value = get();
+  el.onchange = () => { const v = el.valueAsNumber; if (Number.isFinite(v)) { set(Math.min(+el.max, Math.max(+el.min, v))); changed(); } el.value = get(); };
+}
+number($('lead'), () => S.lead, v => S.lead = Math.round(v));
+number($('repeat'), () => S.repeat, v => S.repeat = Math.round(v));
+for (const k of ['lat', 'lng', 'tz']) number($('m' + k), () => S.manual[k], v => S.manual[k] = v);
+$('mname').value = S.manual.name; $('mname').onchange = e => { S.manual.name = e.target.value.trim() || 'Lokasi saya'; save(); refresh(); };
+for (const k of ['volume', 'rate']) { $(k).value = S[k]; $(k).oninput = e => { S[k] = +e.target.value; save(); }; }
+$('atTime').checked = S.atTime; $('atTime').onchange = e => { S.atTime = e.target.checked; changed(); };
+$('voice').onchange = e => { S.voice = e.target.value; save(); };
+let voicesReady = false;
+function voices() {
+  const v = indo();
+  const opts = v.map(x => new Option(x.name, x.name)); if (tts) opts.push(new Option('Suara Claude', 'claude'));
+  $('voice').replaceChildren(new Option(opts.length ? 'Otomatis' : 'Tidak ada suara Indonesia', ''), ...opts);
+  $('voice').value = opts.some(o => o.value === S.voice) ? S.voice : ''; warnings();
+}
+if (synth) synth.addEventListener('voiceschanged', voices);
+setTimeout(() => { voicesReady = true; voices(); }, 3000);
+
+const statusEl = {}, delEl = {};
+function clipStatus(k, err) { statusEl[k].textContent = err || (clips[k] ? 'Memakai: ' + clips[k].name : 'Memakai suara pembaca'); delEl[k].hidden = !clips[k]; }
+let rec;
+$('msgs').append(...KEYS.map(k => {
+  const box = document.createElement('div'); box.className = 'msg';
+  const name = document.createElement('strong'); name.textContent = NAMES[k];
+  const right = document.createElement('div'), ta = document.createElement('textarea'), row = document.createElement('div'); row.className = 'row';
+  ta.value = S.msg[k]; ta.maxLength = 400; ta.setAttribute('aria-label', 'Kalimat alarm ' + NAMES[k]);
+  ta.oninput = () => { S.msg[k] = ta.value; save(); }; // draf tidak hilang bila halaman diperbarui
+  ta.onchange = () => { S.msg[k] = ta.value.trim() || DEFAULT_MSG; ta.value = S.msg[k]; save(); };
+  const btn = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.append(b); return b; };
+  btn('Dengarkan', () => { const now = Date.now(), s = schedule(now); ring({ k, name: label(k, s.friday), time: now + S.lead * MIN }, now); });
+  const rb = btn('Rekam suara', async () => {
+    if (rec) { if (rec.key === k) rec.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), parts = [];
+      rec = new MediaRecorder(stream); rec.key = k; rec.ondataavailable = e => parts.push(e.data);
+      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); const type = rec.mimeType; rec = null; rb.textContent = 'Rekam suara'; rb.classList.remove('primary');
+        setClip(k, { name: 'rekaman sendiri', blob: new Blob(parts, { type }) }); };
+      rec.start(); rb.textContent = 'Selesai merekam'; rb.classList.add('primary'); statusEl[k].textContent = 'Sedang merekam';
+    } catch { rec = null; clipStatus(k, 'Mikrofon belum bisa dipakai. Izinkan mikrofon lalu klik lagi, atau pilih file suara.'); }
+  });
+  const file = document.createElement('input'); file.type = 'file'; file.accept = 'audio/*'; file.hidden = true;
+  file.onchange = () => { const f = file.files[0]; if (f) setClip(k, { name: f.name, blob: f }); file.value = ''; };
+  btn('Pilih file suara', () => file.click());
+  delEl[k] = btn('Hapus suara', () => setClip(k, null));
+  btn('Pakai kalimat ini untuk semua', () => { const v = ta.value.trim() || DEFAULT_MSG; KEYS.forEach(x => S.msg[x] = v); document.querySelectorAll('#msgs textarea').forEach(x => x.value = v); save(); });
+  statusEl[k] = document.createElement('span'); statusEl[k].className = 'state'; statusEl[k].setAttribute('role', 'status'); row.append(statusEl[k], file);
+  right.append(ta, row); box.append(name, right); return box;
+}));
+KEYS.forEach(k => {
+  clipStatus(k); clipDb('readonly', s => s.get(k)).then(c => { if (c) { clips[k] = c; clipStatus(k); } }).catch(() => {});
+  const l = document.createElement('label'); l.className = 'f'; const sp = document.createElement('span'); sp.textContent = NAMES[k] + ' (menit)';
+  const i = document.createElement('input'); i.type = 'number'; i.min = -30; i.max = 30; number(i, () => S.adjust[k], v => S.adjust[k] = Math.round(v)); l.append(sp, i); $('adj').append(l);
+});
+$('toset').onclick = () => $('settings').scrollIntoView({ behavior: 'smooth' });
+$('test').onclick = () => { const now = Date.now(), e = events(now).find(x => x.at > now && !x.entry) || { k: 'dzuhur', name: 'Dzuhur' }; ring({ ...e, entry: false, time: now + S.lead * MIN }, now); };
+
+/* ---------- Tetap menyala ---------- */
+let lock;
+async function awake() { if (document.visibilityState === 'visible' && (!lock || lock.released)) try { lock = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { awake(); tick(); });
+addEventListener('pointerdown', () => { audio(); awake(); });
+// Detak dari Worker tidak diperlambat saat jendela tertutup jendela lain.
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)']))); w.onmessage = tick; } catch {}
+setInterval(tick, 1000);
+try { audio(); } catch {}
+awake(); warnings(); tick();
+</script>
+</body></html>
