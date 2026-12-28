@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alarm Shalat</title>
-<meta name="claude:search" content="Alarm jadwal shalat harian untuk kota di Indonesia. Beberapa menit sebelum tiap waktu shalat, halaman membunyikan nada dan membacakan kalimat yang bisa diubah. Tampilan gelap dengan jam besar, hitung mundur, dan pita langit. Prayer time alarm clock, jam shalat, adzan reminder.">
+<meta name="claude:search" content="Alarm jadwal shalat harian untuk kota di Indonesia. Beberapa menit sebelum tiap waktu shalat dan saat waktunya masuk, halaman membunyikan nada dan membacakan kalimat yang bisa diubah. Tampilan gelap dengan jam besar, hitung mundur, dan pita langit. Prayer time alarm clock, jam shalat, adzan reminder.">
 <style>
 :root{color-scheme:dark;--bg:#101c2c;--panel:#18283c;--line:#2c405a;--ink:#f3efe6;--mute:#a3b3c6;--amber:#ffb454;--amber-ink:#2b1800;--bad:#ff9c8a;--ok:#8fd6b4;
 --num:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;--txt:"Segoe UI",system-ui,sans-serif}
@@ -48,7 +48,7 @@ h2{font-size:22px;margin:0 0 16px}h3{font-size:17px;margin:28px 0 10px}
 .f input:not([type=range]),.f select,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px}
 .f input[type=range]{width:100%;accent-color:var(--amber);min-height:42px}
 textarea{resize:vertical;min-height:82px}
-.msg{display:grid;grid-template-columns:110px 1fr;gap:8px 16px;padding:16px 0;border-top:1px solid var(--line)}
+.msg{display:grid;grid-template-columns:130px 1fr;gap:8px 16px;padding:16px 0;border-top:1px solid var(--line)}
 .msg strong{padding-top:9px;font-size:17px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{color:var(--mute);font-size:14px;margin:6px 0 14px;max-width:75ch}
@@ -78,6 +78,7 @@ code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber
 <div class="grid">
 <label class="f"><span>Kota</span><select id="city"></select></label>
 <label class="f"><span>Alarm berapa menit sebelumnya</span><input id="lead" type="number" min="0" max="60"></label>
+<label class="f"><span>Khusus Jumat, alarm pertama berapa menit sebelumnya</span><input id="leadFriday" type="number" min="0" max="120"></label>
 <label class="f"><span>Pesan dibacakan berapa kali</span><input id="repeat" type="number" min="1" max="10"></label>
 <label class="f"><span>Volume</span><input id="volume" type="range" min="0" max="1" step="0.05"></label>
 <label class="f"><span>Suara pembaca</span><select id="voice"></select></label>
@@ -89,10 +90,10 @@ code{background:var(--panel);padding:1px 6px;border-radius:4px;color:var(--amber
 <label class="f"><span>Bujur</span><input id="mlng" type="number" step="any" min="-180" max="180"></label>
 <label class="f"><span>Selisih jam dari UTC (WIB 7, WITA 8, WIT 9)</span><input id="mtz" type="number" step="0.25" min="-12" max="14"></label>
 </div>
-<p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="atTime"> Bunyikan juga saat waktu shalat tiba</label></p>
+<p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="entry"> Bunyi lagi saat waktu shalat sudah masuk</label></p>
 
 <h3>Kalimat alarm</h3>
-<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
+<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota. Hari Jumat, kalimat Dzuhur diganti dua kalimat Jumat. Kalimat terakhir dibacakan saat waktu shalat sudah masuk. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
 <div id="msgs"></div>
 
 <h3>Koreksi waktu</h3>
@@ -153,12 +154,19 @@ const KEYS = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya'];
 const NAMES = { subuh: 'Subuh', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya' };
 const DAY = 864e5, MIN = 6e4, $ = id => document.getElementById(id);
 const DEFAULT_MSG = 'Perhatian. {menit} menit lagi masuk waktu shalat {shalat}. Silakan istirahat dan bersiap untuk shalat.';
-const AT_MSG = 'Waktu shalat {shalat} telah tiba.';
+const ENTRY_MSG = 'Perhatian. Waktu shalat {shalat} sudah masuk. Silakan melaksanakan shalat.';
+const SPECIAL = { // kalimat di luar lima kalimat harian
+  jumatAwal: ['Jumat, alarm pertama', 'Perhatian. {menit} menit lagi masuk waktu shalat Jumat. Silakan istirahat dan bersiap untuk shalat Jumat.'],
+  jumat: ['Jumat, alarm kedua', 'Persiapan shalat Jumat. {menit} menit lagi masuk waktu shalat Jumat.'],
+  masuk: ['Waktu sudah masuk', ENTRY_MSG]
+};
+const MSG_KEYS = [...KEYS, ...Object.keys(SPECIAL)], baseMsg = k => SPECIAL[k]?.[1] ?? DEFAULT_MSG;
 
 /* ---------- Pengaturan tersimpan ---------- */
-const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, repeat: 2, volume: 1, rate: .95, voice: '', atTime: false,
+const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, leadFriday: 15, repeat: 2, volume: 1, rate: .95, voice: '', entry: true,
   on: {}, msg: {}, adjust: {} };
-KEYS.forEach(k => { defaults.on[k] = true; defaults.msg[k] = DEFAULT_MSG; defaults.adjust[k] = 0; });
+MSG_KEYS.forEach(k => defaults.msg[k] = baseMsg(k));
+KEYS.forEach(k => { defaults.on[k] = true; defaults.adjust[k] = 0; });
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } }
 const S = Object.assign(structuredClone(defaults), load('alarm-shalat', {}));
@@ -184,17 +192,18 @@ function schedule(ms) {
   return { id, friday: d.getUTCDay() === 5, t: cache[id] };
 }
 const label = (k, friday) => k === 'dzuhur' && friday ? 'Jumat' : NAMES[k];
+function alarms(k, s) { // semua alarm untuk satu waktu shalat
+  const time = s.t[k], friday = k === 'dzuhur' && s.friday, first = time - S.lead * MIN, list = [];
+  const add = (mk, at, end) => list.push({ id: mk + at, k, mk, name: label(k, s.friday), time, at, end, entry: mk === 'masuk' });
+  if (!Number.isFinite(time)) return list;
+  if (friday && S.leadFriday > S.lead) add('jumatAwal', time - S.leadFriday * MIN, first);
+  if (S.lead > 0) add(friday ? 'jumat' : k, first, time);
+  if (S.entry || S.lead === 0) add('masuk', time, time + 2 * MIN);
+  return list;
+}
 function events(now) {
   const list = [];
-  for (const base of [now, now + DAY]) {
-    const s = schedule(base);
-    for (const k of KEYS) {
-      if (!S.on[k] || !Number.isFinite(s.t[k])) continue;
-      const e = { k, name: label(k, s.friday), time: s.t[k] };
-      if (S.lead > 0) list.push({ ...e, id: k + 'pre' + (s.t[k] - S.lead * MIN), at: s.t[k] - S.lead * MIN, end: s.t[k] });
-      if (S.atTime || S.lead === 0) list.push({ ...e, id: k + 'at' + s.t[k], at: s.t[k], end: s.t[k] + 2 * MIN, entry: true });
-    }
-  }
+  for (const base of [now, now + DAY]) { const s = schedule(base); for (const k of KEYS) if (S.on[k]) list.push(...alarms(k, s)); }
   return list.sort((a, b) => a.at - b.at);
 }
 
@@ -292,15 +301,15 @@ async function setClip(k, clip) {
 let run = 0;
 const fill = (tpl, v) => tpl.replace(/\{(shalat|menit|jam|kota)\}/gi, (_, k) => v[k.toLowerCase()]);
 async function ring(e, now) {
-  const mine = ++run, left = Math.max(0, Math.ceil((e.time - now) / MIN));
-  const text = fill(e.entry ? AT_MSG : S.msg[e.k].trim() || DEFAULT_MSG, { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name });
+  const mine = ++run, mk = e.mk, left = Math.max(0, Math.ceil((e.time - now) / MIN));
+  const text = fill(S.msg[mk].trim() || baseMsg(mk), { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name });
   hush();
   $('akind').textContent = e.name + ' ' + hm(e.time); $('atext').textContent = text;
   $('alarm').classList.add('on'); $('stop').focus();
   await chime();
   for (let i = 0; i < S.repeat && mine === run; i++) {
-    const clip = !e.entry && clips[e.k];
-    const ok = clip && await playClip(clip.blob) || mine === run && await speak(text, e.entry || S.msg[e.k] === DEFAULT_MSG, () => mine === run);
+    const clip = clips[mk];
+    const ok = clip && await playClip(clip.blob) || mine === run && await speak(text, S.msg[mk] === baseMsg(mk), () => mine === run);
     if (mine !== run) return;
     if (!ok) await chime(); // pesan gagal dibacakan: tetap berbunyi
     await wait(900);
@@ -345,7 +354,7 @@ function draw(now, list) {
     const tr = document.createElement('tr'), t = s.t[k], ok = Number.isFinite(t);
     if (next && next.time === t) tr.className = 'next-row'; else if (t < now) tr.className = 'past';
     const cell = (c, v) => { const td = document.createElement('td'); td.className = c; td.append(v); tr.append(td); };
-    cell('n', label(k, s.friday)); cell('t', ok ? hm(t) : '-'); cell('state', S.on[k] && ok ? 'Bunyi ' + hm(t - S.lead * MIN) : 'Mati');
+    cell('n', label(k, s.friday)); cell('t', ok ? hm(t) : '-'); cell('state', S.on[k] && ok ? 'Bunyi ' + new Intl.ListFormat('id').format(alarms(k, s).map(a => hm(a.at))) : 'Mati');
     const c = document.createElement('input'); c.type = 'checkbox'; c.checked = S.on[k]; c.setAttribute('aria-label', 'Alarm ' + NAMES[k]);
     c.onchange = () => { S.on[k] = c.checked; save(); refresh(); };
     const l = document.createElement('label'); l.className = 'sw'; l.append(c); cell('', l); return tr;
@@ -381,11 +390,12 @@ function number(el, get, set) {
   el.onchange = () => { const v = el.valueAsNumber; if (Number.isFinite(v)) { set(Math.min(+el.max, Math.max(+el.min, v))); changed(); } el.value = get(); };
 }
 number($('lead'), () => S.lead, v => S.lead = Math.round(v));
+number($('leadFriday'), () => S.leadFriday, v => S.leadFriday = Math.round(v));
 number($('repeat'), () => S.repeat, v => S.repeat = Math.round(v));
 for (const k of ['lat', 'lng', 'tz']) number($('m' + k), () => S.manual[k], v => S.manual[k] = v);
 $('mname').value = S.manual.name; $('mname').onchange = e => { S.manual.name = e.target.value.trim() || 'Lokasi saya'; save(); refresh(); };
 for (const k of ['volume', 'rate']) { $(k).value = S[k]; $(k).oninput = e => { S[k] = +e.target.value; save(); }; }
-$('atTime').checked = S.atTime; $('atTime').onchange = e => { S.atTime = e.target.checked; changed(); };
+$('entry').checked = S.entry; $('entry').onchange = e => { S.entry = e.target.checked; changed(); };
 $('voice').onchange = e => { S.voice = e.target.value; save(); };
 let voicesReady = false;
 function voices() {
@@ -400,15 +410,18 @@ setTimeout(() => { voicesReady = true; voices(); }, 3000);
 const statusEl = {}, delEl = {};
 function clipStatus(k, err) { statusEl[k].textContent = err || (clips[k] ? 'Memakai: ' + clips[k].name : 'Memakai suara pembaca'); delEl[k].hidden = !clips[k]; }
 let rec;
-$('msgs').append(...KEYS.map(k => {
+$('msgs').append(...MSG_KEYS.map(k => {
   const box = document.createElement('div'); box.className = 'msg';
-  const name = document.createElement('strong'); name.textContent = NAMES[k];
+  const name = document.createElement('strong'); name.textContent = SPECIAL[k]?.[0] ?? NAMES[k];
   const right = document.createElement('div'), ta = document.createElement('textarea'), row = document.createElement('div'); row.className = 'row';
-  ta.value = S.msg[k]; ta.maxLength = 400; ta.setAttribute('aria-label', 'Kalimat alarm ' + NAMES[k]);
+  ta.value = S.msg[k]; ta.maxLength = 400; ta.setAttribute('aria-label', 'Kalimat alarm ' + name.textContent);
   ta.oninput = () => { S.msg[k] = ta.value; save(); }; // draf tidak hilang bila halaman diperbarui
-  ta.onchange = () => { S.msg[k] = ta.value.trim() || DEFAULT_MSG; ta.value = S.msg[k]; save(); };
+  ta.onchange = () => { S.msg[k] = ta.value.trim() || baseMsg(k); ta.value = S.msg[k]; save(); };
   const btn = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.append(b); return b; };
-  btn('Dengarkan', () => { const now = Date.now(), s = schedule(now); ring({ k, name: label(k, s.friday), time: now + S.lead * MIN }, now); });
+  btn('Dengarkan', () => { const now = Date.now(), s = schedule(now);
+    const e = events(now).find(x => x.at > now), jumat = k.startsWith('jumat');
+    if (k === 'masuk') ring({ ...(e || { name: 'Dzuhur', time: now }), mk: k, entry: true }, now);
+    else ring({ mk: k, name: jumat ? 'Jumat' : NAMES[k], time: now + (k === 'jumatAwal' ? S.leadFriday : S.lead) * MIN }, now); });
   const rb = btn('Rekam suara', async () => {
     if (rec) { if (rec.key === k) rec.stop(); return; }
     try {
@@ -423,17 +436,17 @@ $('msgs').append(...KEYS.map(k => {
   file.onchange = () => { const f = file.files[0]; if (f) setClip(k, { name: f.name, blob: f }); file.value = ''; };
   btn('Pilih file suara', () => file.click());
   delEl[k] = btn('Hapus suara', () => setClip(k, null));
-  btn('Pakai kalimat ini untuk semua', () => { const v = ta.value.trim() || DEFAULT_MSG; KEYS.forEach(x => S.msg[x] = v); document.querySelectorAll('#msgs textarea').forEach(x => x.value = v); save(); });
+  if (!SPECIAL[k]) btn('Pakai kalimat ini untuk lima shalat', () => { const v = ta.value.trim() || DEFAULT_MSG; KEYS.forEach(x => S.msg[x] = v); document.querySelectorAll('#msgs textarea').forEach((x, i) => { if (i < KEYS.length) x.value = v; }); save(); });
   statusEl[k] = document.createElement('span'); statusEl[k].className = 'state'; statusEl[k].setAttribute('role', 'status'); row.append(statusEl[k], file);
   right.append(ta, row); box.append(name, right); return box;
 }));
+MSG_KEYS.forEach(k => { clipStatus(k); clipDb('readonly', s => s.get(k)).then(c => { if (c) { clips[k] = c; clipStatus(k); } }).catch(() => {}); });
 KEYS.forEach(k => {
-  clipStatus(k); clipDb('readonly', s => s.get(k)).then(c => { if (c) { clips[k] = c; clipStatus(k); } }).catch(() => {});
   const l = document.createElement('label'); l.className = 'f'; const sp = document.createElement('span'); sp.textContent = NAMES[k] + ' (menit)';
   const i = document.createElement('input'); i.type = 'number'; i.min = -30; i.max = 30; number(i, () => S.adjust[k], v => S.adjust[k] = Math.round(v)); l.append(sp, i); $('adj').append(l);
 });
 $('toset').onclick = () => $('settings').scrollIntoView({ behavior: 'smooth' });
-$('test').onclick = () => { const now = Date.now(), e = events(now).find(x => x.at > now && !x.entry) || { k: 'dzuhur', name: 'Dzuhur' }; ring({ ...e, entry: false, time: now + S.lead * MIN }, now); };
+$('test').onclick = () => { const now = Date.now(), e = events(now).find(x => x.at > now && !x.entry) || { mk: 'dzuhur', name: 'Dzuhur', time: S.lead * MIN, at: 0 }; ring({ ...e, time: now + e.time - e.at }, now); };
 
 /* ---------- Tetap menyala ---------- */
 let lock;
