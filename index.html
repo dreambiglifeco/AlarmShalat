@@ -100,7 +100,7 @@ dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
 <p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="entry"> Bunyi lagi saat waktu shalat sudah masuk</label></p>
 
 <h3>Jam kerja</h3>
-<p class="hint">Istirahat dimulai saat waktu shalat masuk. Khusus Jumat, istirahat dimulai bersama alarm pertama Jumat. Jam pulang dihitung otomatis dari jam masuk, jam kerja bersih, dan lama istirahat. Isi 0 kalau tidak ada istirahat.</p>
+<p class="hint">Istirahat dimulai saat waktu shalat masuk. Khusus Jumat, istirahat dimulai bersama alarm pertama Jumat. Jam pulang dihitung otomatis dari jam masuk, jam kerja bersih, dan lama istirahat. Isi 0 kalau tidak ada istirahat atau bersih-bersih.</p>
 <p><label class="sw"><input type="checkbox" id="workOn"> Bunyikan alarm jam kerja</label></p>
 <div class="grid">
 <label class="f"><span>Jam masuk</span><input id="workStart" type="time" required></label>
@@ -111,12 +111,13 @@ dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
 <label class="f"><span>Istirahat Jumat (menit)</span><input id="workFriday" type="number" min="0" max="240"></label>
 <label class="f"><span>Istirahat Ashar (menit)</span><input id="workAshar" type="number" min="0" max="180"></label>
 <label class="f"><span>Istirahat Maghrib (menit)</span><input id="workMaghrib" type="number" min="0" max="180"></label>
+<label class="f"><span>Bersih-bersih, berapa menit sebelum pulang</span><input id="workCleanup" type="number" min="0" max="180"></label>
 </div>
 <div class="row" id="workDays" role="group" aria-label="Hari kerja" style="gap:6px 20px;margin-top:16px"></div>
 <p id="workday" style="margin:14px 0 0;font-weight:600"></p>
 
 <h3>Kalimat alarm</h3>
-<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota, <code>{durasi}</code> lama istirahat, <code>{selesai}</code> jam selesai istirahat, <code>{pulang}</code> jam pulang (hanya di kalimat istirahat terakhir selesai). Hari Jumat, kalimat Dzuhur diganti dua kalimat Jumat. Di jam kerja, kalimat Mulai istirahat menggantikan kalimat Waktu sudah masuk. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
+<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota, <code>{durasi}</code> lama istirahat, <code>{selesai}</code> jam selesai istirahat, <code>{pulang}</code> jam pulang (untuk kalimat jam kerja). Hari Jumat, kalimat Dzuhur diganti dua kalimat Jumat. Di jam kerja, kalimat Mulai istirahat menggantikan kalimat Waktu sudah masuk. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
 <div id="msgs"></div>
 
 <h3>Koreksi waktu</h3>
@@ -197,15 +198,14 @@ const SPECIAL = { // kalimat di luar lima kalimat harian
   istirahat: ['Mulai istirahat', 'Perhatian. Waktu shalat {shalat} sudah masuk. Silakan istirahat dan melaksanakan shalat. Istirahat {durasi} menit, masuk kerja lagi pukul {selesai}.'],
   jumatIstirahat: ['Jumat, mulai istirahat', 'Perhatian. {menit} menit lagi masuk waktu shalat Jumat. Silakan mulai istirahat dan bersiap untuk shalat Jumat. Istirahat {durasi} menit, masuk kerja lagi pukul {selesai}.'],
   kerjaLagi: ['Istirahat selesai', 'Perhatian. Waktu istirahat {shalat} sudah selesai. Silakan masuk kerja lagi.'],
-  maghribKerja: ['Sebelum Maghrib, hari kerja', 'Perhatian. {menit} menit lagi masuk waktu shalat Maghrib, istirahat terakhir hari ini. Silakan beres-beres, bersiap untuk shalat, dan bersiap untuk pulang.'],
-  kerjaAkhir: ['Istirahat terakhir selesai', 'Perhatian. Istirahat {shalat} sudah selesai. Silakan selesaikan pekerjaan, beres-beres, dan bersiap untuk pulang pukul {pulang}.'],
+  bersih: ['Bersih-bersih', 'Perhatian. {menit} menit lagi jam pulang. Silakan bersih-bersih, beres-beres, dan bersiap untuk pulang pukul {pulang}.'],
   pulang: ['Pulang', 'Perhatian. Sekarang pukul {jam}, jam kerja hari ini sudah selesai. Silakan pulang, hati-hati di jalan.']
 };
 const MSG_KEYS = [...KEYS, ...Object.keys(SPECIAL)], baseMsg = k => SPECIAL[k]?.[1] ?? DEFAULT_MSG;
 
 /* ---------- Pengaturan tersimpan ---------- */
 const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, leadFriday: 15, repeat: 2, volume: 1, rate: .95, voice: '', entry: true,
-  work: { on: true, start: '10:00', hours: 8, hoursMonday: 9, hoursFriday: 8, dzuhur: 45, friday: 75, ashar: 20, maghrib: 20, days: [false, true, true, true, true, true, true] },
+  work: { on: true, start: '10:00', hours: 8, hoursMonday: 9, hoursFriday: 8, dzuhur: 45, friday: 75, ashar: 20, maghrib: 20, cleanup: 35, days: [false, true, true, true, true, true, true] },
   on: {}, msg: {}, adjust: {} };
 MSG_KEYS.forEach(k => defaults.msg[k] = baseMsg(k));
 KEYS.forEach(k => { defaults.on[k] = true; defaults.adjust[k] = 0; });
@@ -256,7 +256,7 @@ function alarms(k, s) { // semua alarm untuk satu waktu shalat
   if (!Number.isFinite(time)) return list;
   if (S.on[k]) {
     if (friday && S.leadFriday > S.lead && !pause) add('jumatAwal', time - S.leadFriday * MIN, first);
-    if (S.lead > 0) add(friday ? 'jumat' : k === 'maghrib' && pause ? 'maghribKerja' : k, first, time);
+    if (S.lead > 0) add(friday ? 'jumat' : k, first, time);
   }
   // Mulai istirahat menggantikan alarm waktu masuk supaya tidak ada dua suara di menit yang sama.
   if (pause?.early) add('jumatIstirahat', pause.at, Math.min(first, time), { minutes: pause.minutes, until: pause.end });
@@ -269,7 +269,9 @@ function workAlarms(s) { // masuk kerja, selesai istirahat, pulang
   if (!work) return list;
   const add = (mk, at, title, name = '') => list.push({ id: mk + at, mk, title, name, time: at, at, end: at + 2 * MIN, entry: true, home: work.end });
   add('kerjaMasuk', work.start, 'Masuk kerja');
-  work.breaks.forEach((b, i) => add(i === work.breaks.length - 1 ? 'kerjaAkhir' : 'kerjaLagi', b.end, 'Masuk kerja lagi', label(b.k, s.friday)));
+  work.breaks.forEach(b => add('kerjaLagi', b.end, 'Masuk kerja lagi', label(b.k, s.friday)));
+  // Seperti alarm sebelum shalat: {menit} dihitung sampai jam pulang.
+  if (S.work.cleanup > 0) { add('bersih', work.end - S.work.cleanup * MIN, 'Bersih-bersih'); Object.assign(list.at(-1), { time: work.end, entry: false }); }
   add('pulang', work.end, 'Pulang');
   return list;
 }
@@ -386,7 +388,7 @@ async function ring(e, now) {
     durasi: e.minutes ?? '', selesai: e.until ? hm(e.until) : '', pulang: e.home ? hm(e.home) : '' });
   hush();
   if ($('lock').open) $('lock').close(); // dialog menutupi layar alarm
-  $('akind').textContent = (e.title || e.name) + ' ' + hm(e.time); $('atext').textContent = text;
+  $('akind').textContent = (e.title || e.name) + ' ' + hm(e.title ? e.at : e.time); $('atext').textContent = text;
   $('alarm').classList.add('on'); $('stop').focus();
   await chime();
   for (let i = 0; i < S.repeat && mine === run; i++) {
@@ -437,7 +439,7 @@ function draw(now, list) {
   $('extra').textContent = Number.isFinite(s.t.terbit) ? `Imsak ${hm(s.t.imsak)}. Matahari terbit ${hm(s.t.terbit)}.` : 'Jadwal tidak bisa dihitung untuk lokasi ini.';
   const work = workday(s), upcoming = KEYS.find(k => s.t[k] > now);
   $('workday').textContent = !S.work.on ? 'Alarm jam kerja dimatikan.' : !work ? 'Hari ini libur.' :
-    `Hari ini: masuk ${hm(work.start)}, ` + work.breaks.map(b => `istirahat ${label(b.k, s.friday)} ${hm(b.at)} sampai ${hm(b.end)}, `).join('') + `pulang ${hm(work.end)}.`;
+    `Hari ini: masuk ${hm(work.start)}, ` + work.breaks.map(b => `istirahat ${label(b.k, s.friday)} ${hm(b.at)} sampai ${hm(b.end)}, `).join('') + (S.work.cleanup > 0 ? `bersih-bersih ${hm(work.end - S.work.cleanup * MIN)}, ` : '') + `pulang ${hm(work.end)}.`;
   $('rows').replaceChildren(...KEYS.map(k => {
     const tr = document.createElement('tr'), t = s.t[k], ok = Number.isFinite(t);
     if (k === upcoming) tr.className = 'next-row'; else if (t < now) tr.className = 'past';
@@ -479,7 +481,7 @@ function number(el, get, set) {
 }
 number($('lead'), () => S.lead, v => S.lead = Math.round(v));
 number($('leadFriday'), () => S.leadFriday, v => S.leadFriday = Math.round(v));
-for (const k of ['hours', 'hoursMonday', 'hoursFriday', 'dzuhur', 'friday', 'ashar', 'maghrib']) number($('work' + k[0].toUpperCase() + k.slice(1)), () => S.work[k], v => S.work[k] = k.startsWith('hours') ? v : Math.round(v));
+for (const k of ['hours', 'hoursMonday', 'hoursFriday', 'dzuhur', 'friday', 'ashar', 'maghrib', 'cleanup']) number($('work' + k[0].toUpperCase() + k.slice(1)), () => S.work[k], v => S.work[k] = k.startsWith('hours') ? v : Math.round(v));
 $('workOn').checked = S.work.on; $('workOn').onchange = e => { S.work.on = e.target.checked; changed(); };
 $('workStart').value = S.work.start; $('workStart').onchange = e => { if (/^\d\d:\d\d/.test(e.target.value)) { S.work.start = e.target.value.slice(0, 5); changed(); } else e.target.value = S.work.start; };
 $('workDays').append(...[1, 2, 3, 4, 5, 6, 0].map(d => {
