@@ -99,8 +99,24 @@ dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
 </div>
 <p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="entry"> Bunyi lagi saat waktu shalat sudah masuk</label></p>
 
+<h3>Jam kerja</h3>
+<p class="hint">Istirahat dimulai saat waktu shalat masuk. Khusus Jumat, istirahat dimulai bersama alarm pertama Jumat. Jam pulang dihitung otomatis dari jam masuk, jam kerja bersih, dan lama istirahat. Isi 0 kalau tidak ada istirahat.</p>
+<p><label class="sw"><input type="checkbox" id="workOn"> Bunyikan alarm jam kerja</label></p>
+<div class="grid">
+<label class="f"><span>Jam masuk</span><input id="workStart" type="time" required></label>
+<label class="f"><span>Jam kerja bersih</span><input id="workHours" type="number" min="1" max="16" step="0.25"></label>
+<label class="f"><span>Jam kerja bersih hari Senin</span><input id="workHoursMonday" type="number" min="1" max="16" step="0.25"></label>
+<label class="f"><span>Jam kerja bersih hari Jumat</span><input id="workHoursFriday" type="number" min="1" max="16" step="0.25"></label>
+<label class="f"><span>Istirahat Dzuhur (menit)</span><input id="workDzuhur" type="number" min="0" max="180"></label>
+<label class="f"><span>Istirahat Jumat (menit)</span><input id="workFriday" type="number" min="0" max="240"></label>
+<label class="f"><span>Istirahat Ashar (menit)</span><input id="workAshar" type="number" min="0" max="180"></label>
+<label class="f"><span>Istirahat Maghrib (menit)</span><input id="workMaghrib" type="number" min="0" max="180"></label>
+</div>
+<div class="row" id="workDays" role="group" aria-label="Hari kerja" style="gap:6px 20px;margin-top:16px"></div>
+<p id="workday" style="margin:14px 0 0;font-weight:600"></p>
+
 <h3>Kalimat alarm</h3>
-<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota. Hari Jumat, kalimat Dzuhur diganti dua kalimat Jumat. Kalimat terakhir dibacakan saat waktu shalat sudah masuk. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
+<p class="hint">Kata dalam kurung kurawal diganti otomatis: <code>{shalat}</code> nama shalat, <code>{menit}</code> sisa menit, <code>{jam}</code> waktu shalat, <code>{kota}</code> nama kota, <code>{durasi}</code> lama istirahat, <code>{selesai}</code> jam selesai istirahat, <code>{pulang}</code> jam pulang (hanya di kalimat istirahat terakhir selesai). Hari Jumat, kalimat Dzuhur diganti dua kalimat Jumat. Di jam kerja, kalimat Mulai istirahat menggantikan kalimat Waktu sudah masuk. Kalau ada rekaman atau file suara, itu yang diputar, bukan suara pembaca.</p>
 <div id="msgs"></div>
 
 <h3>Koreksi waktu</h3>
@@ -176,19 +192,27 @@ const ENTRY_MSG = 'Perhatian. Waktu shalat {shalat} sudah masuk. Silakan melaksa
 const SPECIAL = { // kalimat di luar lima kalimat harian
   jumatAwal: ['Jumat, alarm pertama', 'Perhatian. {menit} menit lagi masuk waktu shalat Jumat. Silakan istirahat dan bersiap untuk shalat Jumat.'],
   jumat: ['Jumat, alarm kedua', 'Persiapan shalat Jumat. {menit} menit lagi masuk waktu shalat Jumat.'],
-  masuk: ['Waktu sudah masuk', ENTRY_MSG]
+  masuk: ['Waktu sudah masuk', ENTRY_MSG],
+  kerjaMasuk: ['Masuk kerja', 'Perhatian. Sekarang pukul {jam}, waktunya masuk kerja. Selamat bekerja.'],
+  istirahat: ['Mulai istirahat', 'Perhatian. Waktu shalat {shalat} sudah masuk. Silakan istirahat dan melaksanakan shalat. Istirahat {durasi} menit, masuk kerja lagi pukul {selesai}.'],
+  jumatIstirahat: ['Jumat, mulai istirahat', 'Perhatian. {menit} menit lagi masuk waktu shalat Jumat. Silakan mulai istirahat dan bersiap untuk shalat Jumat. Istirahat {durasi} menit, masuk kerja lagi pukul {selesai}.'],
+  kerjaLagi: ['Istirahat selesai', 'Perhatian. Waktu istirahat {shalat} sudah selesai. Silakan masuk kerja lagi.'],
+  maghribKerja: ['Sebelum Maghrib, hari kerja', 'Perhatian. {menit} menit lagi masuk waktu shalat Maghrib, istirahat terakhir hari ini. Silakan beres-beres, bersiap untuk shalat, dan bersiap untuk pulang.'],
+  kerjaAkhir: ['Istirahat terakhir selesai', 'Perhatian. Istirahat {shalat} sudah selesai. Silakan selesaikan pekerjaan, beres-beres, dan bersiap untuk pulang pukul {pulang}.'],
+  pulang: ['Pulang', 'Perhatian. Sekarang pukul {jam}, jam kerja hari ini sudah selesai. Silakan pulang, hati-hati di jalan.']
 };
 const MSG_KEYS = [...KEYS, ...Object.keys(SPECIAL)], baseMsg = k => SPECIAL[k]?.[1] ?? DEFAULT_MSG;
 
 /* ---------- Pengaturan tersimpan ---------- */
 const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, leadFriday: 15, repeat: 2, volume: 1, rate: .95, voice: '', entry: true,
+  work: { on: true, start: '10:00', hours: 8, hoursMonday: 9, hoursFriday: 8, dzuhur: 45, friday: 75, ashar: 20, maghrib: 20, days: [false, true, true, true, true, true, true] },
   on: {}, msg: {}, adjust: {} };
 MSG_KEYS.forEach(k => defaults.msg[k] = baseMsg(k));
 KEYS.forEach(k => { defaults.on[k] = true; defaults.adjust[k] = 0; });
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } }
 const S = Object.assign(structuredClone(defaults), load('alarm-shalat', {}));
-for (const g of ['manual', 'on', 'msg', 'adjust']) S[g] = Object.assign({}, defaults[g], S[g]);
+for (const g of ['manual', 'work', 'on', 'msg', 'adjust']) S[g] = Object.assign({}, defaults[g], S[g]);
 let savedTimer;
 function save() {
   $('saved').textContent = store('alarm-shalat', S) ? 'Tersimpan' : 'Gagal menyimpan';
@@ -204,24 +228,54 @@ let cache = {};
 function schedule(ms) {
   const p = place(), d = local(ms), id = d.toISOString().slice(0, 10);
   if (!cache[id]) {
-    if (Object.keys(cache).length > 5) cache = {};
+    if (Object.keys(cache).length > 9) cache = {};
     cache[id] = Shalat.times(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), p.lat, p.lng, p.tz, S.adjust);
   }
-  return { id, friday: d.getUTCDay() === 5, t: cache[id] };
+  return { id, day: d.getUTCDay(), friday: d.getUTCDay() === 5, t: cache[id], midnight: Date.parse(id) - p.tz * 36e5 };
 }
 const label = (k, friday) => k === 'dzuhur' && friday ? 'Jumat' : NAMES[k];
+// Istirahat dimulai saat waktu shalat masuk (Jumat: bersama alarm pertama), jadi jam pulang = jam masuk + jam kerja bersih + semua istirahat.
+function workday(s) {
+  const w = S.work;
+  if (!w.on || !w.days[s.day]) return null;
+  const [h, m] = w.start.split(':').map(Number), start = s.midnight + (h * 60 + m) * MIN, breaks = [];
+  let from = start, left = (s.friday ? w.hoursFriday : s.day === 1 ? w.hoursMonday : w.hours) * 60 * MIN;
+  for (const k of ['dzuhur', 'ashar', 'maghrib']) {
+    const early = k === 'dzuhur' && s.friday && S.leadFriday > S.lead, at = s.t[k] - (early ? S.leadFriday * MIN : 0);
+    const minutes = k === 'dzuhur' && s.friday ? w.friday : w[k];
+    if (!(minutes > 0) || !(at >= from && at < from + left)) continue;
+    left -= at - from; from = at + minutes * MIN;
+    breaks.push({ k, at, end: from, minutes, early });
+  }
+  return { start, breaks, end: from + left };
+}
 function alarms(k, s) { // semua alarm untuk satu waktu shalat
   const time = s.t[k], friday = k === 'dzuhur' && s.friday, first = time - S.lead * MIN, list = [];
-  const add = (mk, at, end) => list.push({ id: mk + at, k, mk, name: label(k, s.friday), time, at, end, entry: mk === 'masuk' });
+  const work = workday(s), pause = work?.breaks.find(b => b.k === k);
+  const add = (mk, at, end, more) => list.push({ id: mk + at, k, mk, name: label(k, s.friday), time, at, end, entry: at === time, ...more });
   if (!Number.isFinite(time)) return list;
-  if (friday && S.leadFriday > S.lead) add('jumatAwal', time - S.leadFriday * MIN, first);
-  if (S.lead > 0) add(friday ? 'jumat' : k, first, time);
-  if (S.entry || S.lead === 0) add('masuk', time, time + 2 * MIN);
+  if (S.on[k]) {
+    if (friday && S.leadFriday > S.lead && !pause) add('jumatAwal', time - S.leadFriday * MIN, first);
+    if (S.lead > 0) add(friday ? 'jumat' : k === 'maghrib' && pause ? 'maghribKerja' : k, first, time);
+  }
+  // Mulai istirahat menggantikan alarm waktu masuk supaya tidak ada dua suara di menit yang sama.
+  if (pause?.early) add('jumatIstirahat', pause.at, Math.min(first, time), { minutes: pause.minutes, until: pause.end });
+  if (pause && !pause.early) add('istirahat', time, time + 2 * MIN, { minutes: pause.minutes, until: pause.end });
+  else if (S.on[k] && (S.entry || S.lead === 0)) add('masuk', time, time + 2 * MIN);
   return list;
 }
-function events(now) {
+function workAlarms(s) { // masuk kerja, selesai istirahat, pulang
+  const work = workday(s), list = [];
+  if (!work) return list;
+  const add = (mk, at, title, name = '') => list.push({ id: mk + at, mk, title, name, time: at, at, end: at + 2 * MIN, entry: true, home: work.end });
+  add('kerjaMasuk', work.start, 'Masuk kerja');
+  work.breaks.forEach((b, i) => add(i === work.breaks.length - 1 ? 'kerjaAkhir' : 'kerjaLagi', b.end, 'Masuk kerja lagi', label(b.k, s.friday)));
+  add('pulang', work.end, 'Pulang');
+  return list;
+}
+function events(now, days = 2) {
   const list = [];
-  for (const base of [now, now + DAY]) { const s = schedule(base); for (const k of KEYS) if (S.on[k]) list.push(...alarms(k, s)); }
+  for (let i = 0; i < days; i++) { const s = schedule(now + i * DAY); for (const k of KEYS) list.push(...alarms(k, s)); list.push(...workAlarms(s)); }
   return list.sort((a, b) => a.at - b.at);
 }
 
@@ -262,6 +316,7 @@ async function sayClaude(text, own) {
   try { return await Promise.race([tts.speak(text, opt).then(() => true), new Promise(r => timer = setTimeout(() => { tts.stop(); r(false); }, 60000))]); }
   catch { return false; } finally { clearTimeout(timer); }
 }
+let cancelSay = () => {};
 let current; // referensi disimpan supaya ucapan tidak dibuang browser di tengah jalan
 function say(text, voice) { // true bila selesai dibacakan
   return new Promise(res => {
@@ -271,6 +326,7 @@ function say(text, voice) { // true bila selesai dibacakan
     u.lang = 'id-ID'; if (voice) u.voice = voice; u.rate = S.rate; u.volume = S.volume;
     let started = false, done = false;
     const end = ok => { if (!done) { done = true; clearTimeout(a); clearTimeout(b); res(ok); } };
+    cancelSay = () => end(false);
     const a = setTimeout(() => { if (!started) { synth.cancel(); end(false); } }, 7000);
     const b = setTimeout(() => { synth.cancel(); end(started); }, 60000);
     u.onstart = () => started = true; u.onend = () => end(started); u.onerror = () => end(false);
@@ -316,14 +372,21 @@ async function setClip(k, clip) {
 }
 
 /* ---------- Alarm ---------- */
-let run = 0;
-const fill = (tpl, v) => tpl.replace(/\{(shalat|menit|jam|kota)\}/gi, (_, k) => v[k.toLowerCase()]);
+let run = 0, playing = false;
+const queue = []; // alarm yang waktunya berdekatan dibunyikan bergantian
+async function playQueue() {
+  if (playing) return;
+  playing = true;
+  try { while (queue.length) await ring(queue.shift(), Date.now()); } finally { playing = false; }
+}
+const fill = (tpl, v) => tpl.replace(/\{(shalat|menit|jam|kota|durasi|selesai|pulang)\}/gi, (_, k) => v[k.toLowerCase()]);
 async function ring(e, now) {
   const mine = ++run, mk = e.mk, left = Math.max(0, Math.ceil((e.time - now) / MIN));
-  const text = fill(S.msg[mk].trim() || baseMsg(mk), { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name });
+  const text = fill(S.msg[mk].trim() || baseMsg(mk), { shalat: e.name, menit: left, jam: hm(e.time), kota: place().name,
+    durasi: e.minutes ?? '', selesai: e.until ? hm(e.until) : '', pulang: e.home ? hm(e.home) : '' });
   hush();
   if ($('lock').open) $('lock').close(); // dialog menutupi layar alarm
-  $('akind').textContent = e.name + ' ' + hm(e.time); $('atext').textContent = text;
+  $('akind').textContent = (e.title || e.name) + ' ' + hm(e.time); $('atext').textContent = text;
   $('alarm').classList.add('on'); $('stop').focus();
   await chime();
   for (let i = 0; i < S.repeat && mine === run; i++) {
@@ -333,9 +396,12 @@ async function ring(e, now) {
     if (!ok) await chime(); // pesan gagal dibacakan: tetap berbunyi
     await wait(900);
   }
-  if (mine === run) { await wait(20000); if (mine === run) stop(); }
+  for (let i = 0; i < 40 && mine === run && !queue.length; i++) await wait(500); // pesan tetap tampil 20 detik
+  if (mine === run) stop();
 }
-function hush() { if (synth) synth.cancel(); if (player) player.pause(); if (tts) try { tts.stop(); } catch {} }
+// Contoh alarm: sisa menit dihitung seolah-olah alarmnya berbunyi sekarang.
+function preview(e) { const now = Date.now(); ring(e.entry ? e : { ...e, time: now + e.time - e.at }, now); }
+function hush() { cancelSay(); if (synth) synth.cancel(); if (player) player.pause(); if (tts) try { tts.stop(); } catch {} }
 function stop() { run++; hush(); if (gain) gain.gain.value = 0; $('alarm').classList.remove('on'); }
 $('stop').onclick = stop;
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('alarm').classList.contains('on')) stop(); });
@@ -347,8 +413,8 @@ function tick() {
   lastSec = sec;
   const list = events(now);
   // Bila laptop baru bangun dari tidur, alarm yang terlewat tetap bunyi selama waktunya belum lewat.
-  const due = list.filter(e => now >= e.at && now < e.end && !fired.includes(e.id)).pop();
-  if (due) { fired = [...fired, due.id].slice(-30); store('alarm-shalat-fired', fired); ring(due, now); }
+  const due = list.filter(e => now >= e.at && now < e.end && !fired.includes(e.id));
+  if (due.length) { fired = [...fired, ...due.map(e => e.id)].slice(-80); store('alarm-shalat-fired', fired); queue.push(...due); playQueue(); }
   draw(now, list);
 }
 
@@ -359,7 +425,7 @@ function draw(now, list) {
   $('clock').innerHTML = `${pad(d.getUTCHours())}.${pad(d.getUTCMinutes())}<small>${pad(d.getUTCSeconds())}</small>`;
   if (next) {
     const r = Math.ceil((next.at - now) / 1000), h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60);
-    $('nextname').textContent = `${next.name}, ${hm(next.at)}`;
+    $('nextname').textContent = `${next.title || (/istirahat/i.test(next.mk) ? 'Istirahat ' : '') + next.name}, ${hm(next.at)}`;
     $('count').textContent = (h ? h + ' jam ' : '') + (h || m ? m + ' menit ' : '') + (h ? '' : r % 60 + ' detik') + ' lagi';
   } else { $('nextname').textContent = 'Tidak ada'; $('count').textContent = 'Semua alarm dimatikan'; }
   const x = ms => { const l = local(ms); return (l.getUTCHours() * 60 + l.getUTCMinutes()) / 14.4; };
@@ -369,11 +435,14 @@ function draw(now, list) {
   $('place').textContent = place().name;
   $('date').textContent = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: 'UTC' }).format(d);
   $('extra').textContent = Number.isFinite(s.t.terbit) ? `Imsak ${hm(s.t.imsak)}. Matahari terbit ${hm(s.t.terbit)}.` : 'Jadwal tidak bisa dihitung untuk lokasi ini.';
+  const work = workday(s), upcoming = KEYS.find(k => s.t[k] > now);
+  $('workday').textContent = !S.work.on ? 'Alarm jam kerja dimatikan.' : !work ? 'Hari ini libur.' :
+    `Hari ini: masuk ${hm(work.start)}, ` + work.breaks.map(b => `istirahat ${label(b.k, s.friday)} ${hm(b.at)} sampai ${hm(b.end)}, `).join('') + `pulang ${hm(work.end)}.`;
   $('rows').replaceChildren(...KEYS.map(k => {
     const tr = document.createElement('tr'), t = s.t[k], ok = Number.isFinite(t);
-    if (next && next.time === t) tr.className = 'next-row'; else if (t < now) tr.className = 'past';
+    if (k === upcoming) tr.className = 'next-row'; else if (t < now) tr.className = 'past';
     const cell = (c, v) => { const td = document.createElement('td'); td.className = c; td.append(v); tr.append(td); };
-    cell('n', label(k, s.friday)); cell('t', ok ? hm(t) : '-'); cell('state', S.on[k] && ok ? 'Bunyi ' + new Intl.ListFormat('id').format(alarms(k, s).map(a => hm(a.at))) : 'Mati');
+    cell('n', label(k, s.friday)); cell('t', ok ? hm(t) : '-'); cell('state', ok && alarms(k, s).length ? 'Bunyi ' + new Intl.ListFormat('id').format(alarms(k, s).map(a => hm(a.at))) : 'Mati');
     const c = document.createElement('input'); c.type = 'checkbox'; c.checked = S.on[k]; c.setAttribute('aria-label', 'Alarm ' + NAMES[k]);
     c.onchange = () => { S.on[k] = c.checked; save(); refresh(); };
     const l = document.createElement('label'); l.className = 'sw'; l.append(c); cell('', l); return tr;
@@ -410,6 +479,13 @@ function number(el, get, set) {
 }
 number($('lead'), () => S.lead, v => S.lead = Math.round(v));
 number($('leadFriday'), () => S.leadFriday, v => S.leadFriday = Math.round(v));
+for (const k of ['hours', 'hoursMonday', 'hoursFriday', 'dzuhur', 'friday', 'ashar', 'maghrib']) number($('work' + k[0].toUpperCase() + k.slice(1)), () => S.work[k], v => S.work[k] = k.startsWith('hours') ? v : Math.round(v));
+$('workOn').checked = S.work.on; $('workOn').onchange = e => { S.work.on = e.target.checked; changed(); };
+$('workStart').value = S.work.start; $('workStart').onchange = e => { if (/^\d\d:\d\d/.test(e.target.value)) { S.work.start = e.target.value.slice(0, 5); changed(); } else e.target.value = S.work.start; };
+$('workDays').append(...[1, 2, 3, 4, 5, 6, 0].map(d => {
+  const l = document.createElement('label'), c = document.createElement('input'); l.className = 'sw'; c.type = 'checkbox'; c.checked = S.work.days[d];
+  c.onchange = () => { S.work.days[d] = c.checked; changed(); }; l.append(c, ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][d]); return l;
+}));
 number($('repeat'), () => S.repeat, v => S.repeat = Math.round(v));
 for (const k of ['lat', 'lng', 'tz']) number($('m' + k), () => S.manual[k], v => S.manual[k] = v);
 $('mname').value = S.manual.name; $('mname').onchange = e => { S.manual.name = e.target.value.trim() || 'Lokasi saya'; save(); refresh(); };
@@ -437,10 +513,7 @@ $('msgs').append(...MSG_KEYS.map(k => {
   ta.oninput = () => { S.msg[k] = ta.value; save(); }; // draf tidak hilang bila halaman diperbarui
   ta.onchange = () => { S.msg[k] = ta.value.trim() || baseMsg(k); ta.value = S.msg[k]; save(); };
   const btn = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; row.append(b); return b; };
-  btn('Dengarkan', () => { const now = Date.now(), s = schedule(now);
-    const e = events(now).find(x => x.at > now), jumat = k.startsWith('jumat');
-    if (k === 'masuk') ring({ ...(e || { name: 'Dzuhur', time: now }), mk: k, entry: true }, now);
-    else ring({ mk: k, name: jumat ? 'Jumat' : NAMES[k], time: now + (k === 'jumatAwal' ? S.leadFriday : S.lead) * MIN }, now); });
+  btn('Dengarkan', () => preview(events(Date.now(), 8).find(e => e.mk === k && e.at > Date.now()) || { mk: k, name: k.startsWith('jumat') ? 'Jumat' : NAMES[k] || 'Dzuhur', time: S.lead * MIN, at: 0 }));
   const rb = btn('Rekam suara', async () => {
     if (rec) { if (rec.key === k) rec.stop(); return; }
     try {
@@ -515,7 +588,7 @@ $('newpass').onclick = () => { target = ''; askPass(true); };
 for (const t of ['pointerdown', 'keydown', 'input']) addEventListener(t, () => lastUse = Date.now());
 setInterval(() => { if (!locked() && !rec && Date.now() - lastUse > IDLE) { $('lock').close(); relock(); } }, 5000);
 
-$('test').onclick = () => { const now = Date.now(), e = events(now).find(x => x.at > now && !x.entry) || { mk: 'dzuhur', name: 'Dzuhur', time: S.lead * MIN, at: 0 }; ring({ ...e, time: now + e.time - e.at }, now); };
+$('test').onclick = () => { const now = Date.now(); preview(events(now).find(e => e.at > now && !e.entry) || { mk: 'dzuhur', name: 'Dzuhur', time: S.lead * MIN, at: 0 }); };
 
 /* ---------- Tetap menyala ---------- */
 let lock;
