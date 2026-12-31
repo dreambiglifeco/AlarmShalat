@@ -73,7 +73,7 @@ dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
 <body class="locked">
 <main>
 <header><div><div id="place"></div><div id="date"></div></div>
-<div class="row"><button id="test" class="primary edit">Coba alarm</button><button id="toset">Pengaturan</button><button id="relock" class="edit">Kunci</button></div></header>
+<div class="row"><button id="test" class="primary edit">Coba alarm</button><button id="tab" title="Suara YouTube mengecil sebentar saat alarm berbunyi">Hubungkan YouTube</button><button id="toset">Pengaturan</button><button id="relock" class="edit">Kunci</button></div></header>
 <div class="now"><div id="clock" role="timer" aria-live="off"></div>
 <div class="next"><span>Alarm berikutnya</span><b id="nextname"></b><div id="count"></div></div></div>
 <div id="sky" aria-hidden="true"></div>
@@ -98,6 +98,13 @@ dialog .f{display:block;margin-bottom:14px}dialog .f input{background:var(--bg)}
 <label class="f"><span>Selisih jam dari UTC (WIB 7, WITA 8, WIT 9)</span><input id="mtz" type="number" step="0.25" min="-12" max="14"></label>
 </div>
 <p style="margin:18px 0 0"><label class="sw"><input type="checkbox" id="entry"> Bunyi lagi saat waktu shalat sudah masuk</label></p>
+
+<h3>Suara YouTube</h3>
+<p class="hint">Setelah tab YouTube dihubungkan, suaranya mengecil selama alarm berbunyi lalu kembali normal. Kalau alarm masih kalah keras, besarkan volume laptop dan turunkan volume YouTube sehari-hari di sini.</p>
+<div class="grid">
+<label class="f"><span>Volume YouTube sehari-hari</span><input id="tabNormal" type="range" min="0" max="1" step="0.05"></label>
+<label class="f"><span>Volume YouTube saat alarm</span><input id="tabDuck" type="range" min="0" max="0.5" step="0.05"></label>
+</div>
 
 <h3>Jam kerja</h3>
 <p class="hint">Istirahat dimulai saat waktu shalat masuk. Khusus Jumat, istirahat dimulai bersama alarm pertama Jumat. Jam pulang dihitung otomatis dari jam masuk, jam kerja bersih, dan lama istirahat. Isi 0 kalau tidak ada istirahat atau bersih-bersih.</p>
@@ -204,7 +211,7 @@ const SPECIAL = { // kalimat di luar lima kalimat harian
 const MSG_KEYS = [...KEYS, ...Object.keys(SPECIAL)], baseMsg = k => SPECIAL[k]?.[1] ?? DEFAULT_MSG;
 
 /* ---------- Pengaturan tersimpan ---------- */
-const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, leadFriday: 15, repeat: 2, volume: 1, rate: .95, voice: '', entry: true,
+const defaults = { city: '', manual: { name: 'Lokasi saya', lat: -6.1751, lng: 106.8272, tz: 7 }, lead: 5, leadFriday: 15, repeat: 2, volume: 1, rate: .95, tabNormal: 1, tabDuck: .1, tabUsed: false, voice: '', entry: true,
   work: { on: true, start: '10:00', hours: 8, hoursMonday: 9, hoursFriday: 8, dzuhur: 45, friday: 75, ashar: 20, maghrib: 20, cleanup: 35, days: [false, true, true, true, true, true, true] },
   on: {}, msg: {}, adjust: {} };
 MSG_KEYS.forEach(k => defaults.msg[k] = baseMsg(k));
@@ -283,8 +290,13 @@ function events(now, days = 2) {
 
 /* ---------- Suara ---------- */
 let ctx, gain;
+const LIMIT = 1.5;
 function audio() {
-  if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain(); gain.connect(ctx.destination); ctx.onstatechange = warnings; }
+  if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain();
+    // Kompresor meratakan puncak suara, jadi nada dan rekaman bisa dikeraskan tanpa pecah.
+    const boost = ctx.createGain(), comp = ctx.createDynamicsCompressor(), limit = ctx.createGain();
+    boost.gain.value = 3; comp.threshold.value = -20; comp.knee.value = 6; comp.ratio.value = 16; comp.attack.value = .002; comp.release.value = .12; limit.gain.value = LIMIT;
+    gain.connect(boost).connect(comp).connect(limit).connect(ctx.destination); ctx.onstatechange = warnings; }
   gain.gain.value = S.volume;
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
@@ -300,6 +312,42 @@ async function chime() {
     });
   });
   await wait(3600);
+}
+
+/* ---------- Mengecilkan suara tab lain (YouTube) ---------- */
+// Halaman web tidak bisa mengatur volume tab lain. Jadi suara tab itu diambil lewat fitur berbagi tab,
+// suara aslinya dibungkam browser, lalu diputar lagi di sini dengan volume yang bisa diatur.
+let tab = null, tabNote = '', ducked = false;
+const canDuck = !!navigator.mediaDevices?.getDisplayMedia && !!navigator.mediaDevices.getSupportedConstraints().suppressLocalAudioPlayback;
+function duck(on) {
+  ducked = on;
+  if (tab) tab.gain.gain.setTargetAtTime(on ? Math.min(S.tabDuck, S.tabNormal) : S.tabNormal, ctx.currentTime, on ? .12 : .5);
+}
+function dropTab(note = '') {
+  if (tab) { tab.stream.getTracks().forEach(t => t.stop()); tab.source.disconnect(); tab.gain.disconnect(); tab = null; }
+  tabNote = note; warnings();
+}
+async function connectTab() {
+  audio();
+  let stream;
+  const controller = window.CaptureController ? new CaptureController() : undefined;
+  try {
+    controller?.setFocusBehavior?.('no-focus-change'); // halaman alarm tetap di depan
+    stream = await navigator.mediaDevices.getDisplayMedia({ controller, video: { frameRate: 1 }, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', systemAudio: 'exclude',
+      audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch { tabNote = 'YouTube belum terhubung karena pemilihan tab dibatalkan.'; return warnings(); }
+  const track = stream.getAudioTracks()[0];
+  if (!track || stream.getVideoTracks()[0]?.getSettings().displaySurface !== 'browser' || !track.getSettings().suppressLocalAudioPlayback) {
+    stream.getTracks().forEach(t => t.stop());
+    tabNote = 'Suaranya belum ikut terhubung. Pilih tab YouTube di bagian Tab, dan nyalakan pilihan berbagi audio tab.'; return warnings();
+  }
+  stream.getVideoTracks().forEach(t => t.stop()); // hanya suaranya yang dipakai
+  dropTab();
+  const source = ctx.createMediaStreamSource(new MediaStream([track])), g = ctx.createGain();
+  g.gain.value = ducked ? S.tabDuck : S.tabNormal; source.connect(g).connect(ctx.destination);
+  tab = { stream, source, gain: g };
+  track.onended = () => { if (tab?.stream === stream) dropTab('Sambungan ke tab YouTube terputus.'); };
+  S.tabUsed = true; save(); warnings();
 }
 const synth = window.speechSynthesis;
 const indo = () => (synth ? synth.getVoices() : []).filter(v => /^(id|in)([-_]|$)/i.test(v.lang));
@@ -348,7 +396,7 @@ async function speak(text, own, active) {
 let player;
 function playClip(blob) {
   return new Promise(res => {
-    const url = URL.createObjectURL(blob); player = new Audio(url); player.volume = S.volume;
+    const url = URL.createObjectURL(blob); player = new Audio(url); audio().createMediaElementSource(player).connect(gain);
     const end = ok => { URL.revokeObjectURL(url); res(ok); };
     player.onended = () => end(true); player.onerror = () => end(false); player.onpause = () => { if (!player.ended) end(true); };
     player.play().catch(() => end(false));
@@ -390,6 +438,7 @@ async function ring(e, now) {
   if ($('lock').open) $('lock').close(); // dialog menutupi layar alarm
   $('akind').textContent = (e.title || e.name) + ' ' + hm(e.title ? e.at : e.time); $('atext').textContent = text;
   $('alarm').classList.add('on'); $('stop').focus();
+  duck(true);
   await chime();
   for (let i = 0; i < S.repeat && mine === run; i++) {
     const clip = clips[mk];
@@ -398,13 +447,14 @@ async function ring(e, now) {
     if (!ok) await chime(); // pesan gagal dibacakan: tetap berbunyi
     await wait(900);
   }
+  if (mine === run && !queue.length) duck(false);
   for (let i = 0; i < 40 && mine === run && !queue.length; i++) await wait(500); // pesan tetap tampil 20 detik
   if (mine === run) stop();
 }
 // Contoh alarm: sisa menit dihitung seolah-olah alarmnya berbunyi sekarang.
 function preview(e) { const now = Date.now(); ring(e.entry ? e : { ...e, time: now + e.time - e.at }, now); }
 function hush() { cancelSay(); if (synth) synth.cancel(); if (player) player.pause(); if (tts) try { tts.stop(); } catch {} }
-function stop() { run++; hush(); if (gain) gain.gain.value = 0; $('alarm').classList.remove('on'); }
+function stop() { run++; hush(); duck(false); if (gain) gain.gain.value = 0; $('alarm').classList.remove('on'); }
 $('stop').onclick = stop;
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('alarm').classList.contains('on')) stop(); });
 
@@ -459,6 +509,9 @@ function warnings() {
   if (!S.city) w.push(['Kota belum dipilih. Jadwal yang tampil sementara untuk Jakarta.', 'Pilih kota', () => openSettings('city')]);
   if (!ctx || ctx.state !== 'running') w.push(['Suara belum aktif. Klik sekali supaya alarm bisa berbunyi.', 'Aktifkan suara', () => { audio(); }, 'sound']);
   if (voicesReady && ttsAsked && !tts && !indo().length) w.push(['Browser ini tidak punya suara bahasa Indonesia. Buka lewat Microsoft Edge, atau rekam suara sendiri di Pengaturan.']);
+  if (canDuck && !tab && (S.tabUsed || tabNote)) w.push([(tabNote || 'YouTube belum terhubung.') + ' Suaranya tidak akan mengecil saat alarm.', 'Hubungkan YouTube', connectTab]);
+  $('tab').hidden = !canDuck || !tab && (S.tabUsed || !!tabNote);
+  $('tab').textContent = tab ? 'YouTube terhubung' : 'Hubungkan YouTube';
   $('warn').replaceChildren(...w.map(([text, btn, fn, cls]) => {
     const li = document.createElement('li'); li.append(text); if (cls) li.className = cls;
     if (btn) { const b = document.createElement('button'); b.textContent = btn; b.onclick = fn; li.append(b); }
@@ -491,6 +544,7 @@ $('workDays').append(...[1, 2, 3, 4, 5, 6, 0].map(d => {
 number($('repeat'), () => S.repeat, v => S.repeat = Math.round(v));
 for (const k of ['lat', 'lng', 'tz']) number($('m' + k), () => S.manual[k], v => S.manual[k] = v);
 $('mname').value = S.manual.name; $('mname').onchange = e => { S.manual.name = e.target.value.trim() || 'Lokasi saya'; save(); refresh(); };
+for (const k of ['tabNormal', 'tabDuck']) { $(k).value = S[k]; $(k).oninput = e => { S[k] = +e.target.value; save(); duck(ducked); }; }
 for (const k of ['volume', 'rate']) { $(k).value = S[k]; $(k).oninput = e => { S[k] = +e.target.value; save(); }; }
 $('entry').checked = S.entry; $('entry').onchange = e => { S.entry = e.target.checked; changed(); };
 $('voice').onchange = e => { S.voice = e.target.value; save(); };
@@ -585,6 +639,7 @@ $('lockform').onsubmit = async ev => {
 };
 $('lockno').onclick = () => $('lock').close();
 $('toset').onclick = () => openSettings();
+$('tab').onclick = () => tab ? (S.tabUsed = false, save(), dropTab()) : connectTab();
 $('relock').onclick = relock;
 $('newpass').onclick = () => { target = ''; askPass(true); };
 for (const t of ['pointerdown', 'keydown', 'input']) addEventListener(t, () => lastUse = Date.now());
